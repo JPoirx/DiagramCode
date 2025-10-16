@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Diagram Editor</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    #toolbar {
+      height: 56px;
+      background: #f8f9fa;
+      border-bottom: 1px solid #dadce0;
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    #diagram-type {
+      font-weight: 600;
+      font-size: 15px;
+      color: #202124;
+      margin-right: 8px;
+    }
+
+    .toolbar-divider {
+      width: 1px;
+      height: 28px;
+      background: #dadce0;
+      margin: 0 4px;
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border: 1px solid #dadce0;
+      background: white;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      color: #202124;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: #f1f3f4;
+      border-color: #c1c3c5;
+    }
+
+    .btn:active {
+      background: #e8eaed;
+    }
+
+    .btn-primary {
+      background: #1a73e8;
+      color: white;
+      border-color: #1a73e8;
+    }
+
+    .btn-primary:hover {
+      background: #1765cc;
+      border-color: #1765cc;
+    }
+
+    .btn-primary:active {
+      background: #1557b0;
+    }
+
+    .auto-refresh-toggle {
+      display: flex;
+      align-items: center;
+      margin-left: auto;
+      font-size: 14px;
+      color: #5f6368;
+    }
+
+    .auto-refresh-toggle input {
+      margin-right: 6px;
+      cursor: pointer;
+    }
+
+    #main-container {
+      display: flex;
+      height: calc(100vh - 56px);
+    }
+
+    #editor-pane {
+      width: 50%;
+      border-right: 1px solid #dadce0;
+      display: flex;
+      flex-direction: column;
+      background: #ffffff;
+    }
+
+    #code-input {
+      flex: 1;
+      border: none;
+      padding: 20px;
+      font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', monospace;
+      font-size: 14px;
+      line-height: 1.6;
+      resize: none;
+      outline: none;
+      background: #ffffff;
+      color: #202124;
+      tab-size: 2;
+    }
+
+    #preview-pane {
+      width: 50%;
+      background: #fafafa;
+      overflow: auto;
+      position: relative;
+    }
+
+    #diagram-output {
+      min-height: 100%;
+      padding: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #diagram-output svg {
+      max-width: 100%;
+      height: auto;
+    }
+
+    .loading {
+      color: #5f6368;
+      font-style: italic;
+      font-size: 14px;
+    }
+
+    .error {
+      color: #d93025;
+      padding: 20px;
+      background: #fce8e6;
+      border-radius: 8px;
+      border-left: 4px solid #d93025;
+      max-width: 600px;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .error strong {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 15px;
+    }
+
+    .success-message {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: #1e8e3e;
+      color: white;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      z-index: 1000;
+      animation: slideIn 0.3s ease;
+    }
+
+    @keyframes slideIn {
+      from {
+        transform: translateX(400px);
+        opacity: 0;
+      }
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+
+    .last-modified {
+      margin-left: 8px;
+      color: #5f6368;
+      font-size: 13px;
+      font-weight: 400;
+    }
+
+    /* Resizable pane divider */
+    #resize-handle {
+      width: 4px;
+      background: #dadce0;
+      cursor: col-resize;
+      flex-shrink: 0;
+      position: relative;
+      transition: background 0.2s ease;
+    }
+
+    #resize-handle:hover {
+      background: #1a73e8;
+    }
+
+    #resize-handle::before {
+      content: '';
+      position: absolute;
+      left: -4px;
+      right: -4px;
+      top: 0;
+      bottom: 0;
+      cursor: col-resize;
+    }
+
+    #resize-handle.dragging {
+      background: #1a73e8;
+    }
+
+    body.resizing {
+      cursor: col-resize;
+      user-select: none;
+    }
+
+    /* Responsive for smaller screens */
+    @media (max-width: 1024px) {
+      #main-container {
+        flex-direction: column;
+      }
+
+      #editor-pane,
+      #preview-pane {
+        width: 100%;
+        height: 50%;
+      }
+
+      #editor-pane {
+        border-right: none;
+        border-bottom: 1px solid #dadce0;
+      }
+
+      #resize-handle {
+        display: none;
+      }
+    }
+
+    /* Dark Mode Styles */
+    body.dark-mode {
+      background: #1e1e1e;
+      color: #e0e0e0;
+    }
+
+    body.dark-mode #toolbar {
+      background: #2d2d2d;
+      border-bottom-color: #3d3d3d;
+    }
+
+    body.dark-mode #diagram-type,
+    body.dark-mode .last-modified {
+      color: #e0e0e0;
+    }
+
+    body.dark-mode .toolbar-divider {
+      background: #3d3d3d;
+    }
+
+    body.dark-mode .btn {
+      background: #2d2d2d;
+      color: #e0e0e0;
+      border-color: #3d3d3d;
+    }
+
+    body.dark-mode .btn:hover {
+      background: #3d3d3d;
+      border-color: #4d4d4d;
+    }
+
+    body.dark-mode .btn-primary {
+      background: #1a73e8;
+      color: white;
+      border-color: #1a73e8;
+    }
+
+    body.dark-mode .btn-primary:hover {
+      background: #1765cc;
+    }
+
+    body.dark-mode .auto-refresh-toggle {
+      color: #b0b0b0;
+    }
+
+    body.dark-mode #editor-pane {
+      background: #1e1e1e;
+      border-right-color: #3d3d3d;
+    }
+
+    body.dark-mode #code-input {
+      background: #1e1e1e;
+      color: #e0e0e0;
+    }
+
+    body.dark-mode #preview-pane {
+      background: #252525;
+    }
+
+    body.dark-mode #resize-handle {
+      background: #3d3d3d;
+    }
+
+    body.dark-mode #resize-handle:hover {
+      background: #1a73e8;
+    }
+
+    body.dark-mode .error {
+      background: #3d2020;
+      border-left-color: #d93025;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <label for="syntax-selector" style="font-weight: 600; font-size: 14px; color: #202124; margin-right: 8px;">Syntax:</label>
+    <select id="syntax-selector" class="btn" style="padding: 6px 12px; margin-right: 8px;">
+      <option value="mermaid">Mermaid</option>
+      <option value="plantuml">PlantUML</option>
+    </select>
+    <span class="last-modified" id="last-modified"></span>
+    <span class="toolbar-divider"></span>
+    <button class="btn" id="refresh-btn" title="Refresh preview (Ctrl+R)">↻ Refresh</button>
+    <button class="btn" id="export-png-btn" title="Export as PNG">⬇ PNG</button>
+    <button class="btn" id="export-svg-btn" title="Export as SVG">⬇ SVG</button>
+    <button class="btn" id="export-pdf-btn" title="Export as PDF">⬇ PDF</button>
+    <button class="btn btn-primary" id="save-btn" title="Save diagram file (Ctrl+S)">💾 Save</button>
+    <label class="auto-refresh-toggle">
+      <input type="checkbox" id="auto-refresh" checked>
+      <span>Auto-refresh</span>
+    </label>
+    <span class="toolbar-divider"></span>
+    <button class="btn" id="zoom-out-btn" title="Zoom out">−</button>
+    <button class="btn" id="zoom-reset-btn" title="Reset zoom (fit to view)">100%</button>
+    <button class="btn" id="zoom-in-btn" title="Zoom in">+</button>
+    <button class="btn" id="theme-toggle-btn" title="Toggle dark mode">🌙</button>
+  </div>
+
+  <div id="main-container">
+    <div id="editor-pane">
+      <textarea id="code-input" placeholder="Enter diagram code here..." spellcheck="false"></textarea>
+    </div>
+    <div id="resize-handle"></div>
+    <div id="preview-pane">
+      <div id="diagram-output">
+        <span class="loading">Loading editor...</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Data storage for saved state -->
+  <script id="diagram-data" type="application/json">
+  {
+    "template": "",
+    "code": "",
+    "lastModified": ""
+  }
+  </script>
+
+  <!-- Libraries (bundled for offline use and saved file compatibility) -->
+  <script src="mermaid.min.js" defer></script>
+  <script src="plantuml-encoder.min.js" defer></script>
+  <script src="jspdf.min.js" defer></script>
+  <script src="panzoom.min.js" defer></script>
+  <script src="templates.js" defer></script>
+
+  <!-- Main application script (external to comply with CSP) -->
+  <script src="editor.js" defer></script>
+</body>
+</html>
